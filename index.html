@@ -7,7 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="The Perfect Space" />
-  <link rel="manifest" href="/manifest.json" />
+  <link rel="manifest" href="/manifest.json" /> 
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="apple-touch-icon" href="/icon.png" />
   <title>The Perfect Space — Housekeeping & Daily Photo Tracker</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -45,9 +47,7 @@
     <div class="max-w-5xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
       <!-- Brand -->
       <button id="brandHomeBtn" type="button" class="flex items-center gap-2.5 text-left focus:outline-none group">
-        <div class="w-10 h-10 rounded-xl bg-emerald-900 text-amber-300 flex items-center justify-center shadow-sm group-hover:bg-emerald-800 transition">
-          <i data-lucide="sparkles" class="w-5 h-5"></i>
-        </div>
+        <img src="/icon.png" alt="The Perfect Space" class="w-10 h-10 rounded-xl object-cover shadow-sm" />
         <div class="leading-tight">
           <div class="font-extrabold text-stone-900 text-base sm:text-lg tracking-tight">The Perfect Space</div>
           <div id="liveClock" class="text-[11px] sm:text-xs font-medium text-stone-500">Loading time...</div>
