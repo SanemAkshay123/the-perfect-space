@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="The Perfect Space" />
-  <link rel="manifest" href="/manifest.json?v=2" />
-  <link rel="icon" type="image/png" href="/icon.png?v=2" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icon.png?v=2" />
+  <link rel="manifest" href="/manifest.json?v=3" />
+  <link rel="icon" type="image/png" href="/icon.png?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icon.png?v=3" />
   <title>The Perfect Space — Housekeeping & Daily Photo Tracker</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -47,7 +47,7 @@
     <div class="max-w-5xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
       <!-- Brand -->
       <button id="brandHomeBtn" type="button" class="flex items-center gap-2.5 text-left focus:outline-none group">
-        <img src="/icon.png" alt="The Perfect Space" class="w-10 h-10 rounded-xl object-cover shadow-sm" />
+        <img src="/icon.png?v=3" alt="The Perfect Space" class="w-10 h-10 rounded-xl object-cover shadow-sm" />
         <div class="leading-tight">
           <div class="font-extrabold text-stone-900 text-base sm:text-lg tracking-tight">The Perfect Space</div>
           <div id="liveClock" class="text-[11px] sm:text-xs font-medium text-stone-500">Loading time...</div>
@@ -672,9 +672,9 @@ $$;`;
         },
         retentionDays: RETENTION_DAYS,
         pin: '1234',
-        requirePin: false,
-        supabaseUrl: '',
-        supabaseAnonKey: ''
+        requirePin: true,
+        supabaseUrl: 'https://yuojobvwqqkluumtxjuk.supabase.co',
+        supabaseAnonKey: 'sb_publishable_8E5lPWXuVMEtfTpQbtn6wg_ZJOIU-mH'
       })
     };
 
@@ -687,6 +687,15 @@ $$;`;
     }
     if (!state.settings.limits) {
       state.settings.limits = { villa_heliconia: 60, ayra_nature: 100 };
+    }
+    const DEFAULT_SUPABASE_URL = 'https://yuojobvwqqkluumtxjuk.supabase.co';
+    const DEFAULT_SUPABASE_KEY = 'sb_publishable_8E5lPWXuVMEtfTpQbtn6wg_ZJOIU-mH';
+    if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+      state.settings.supabaseUrl = DEFAULT_SUPABASE_URL;
+      state.settings.supabaseAnonKey = DEFAULT_SUPABASE_KEY;
+      state.settings.requirePin = true;
+      if (!state.settings.pin) state.settings.pin = '1234';
+      safeSave(STORAGE_KEY_SETTINGS, state.settings);
     }
 
     // Automatically delete data older than 15 days (local + Supabase if configured)
@@ -1053,9 +1062,22 @@ $$;`;
       return canvas.toDataURL('image/jpeg', 0.72);
     }
 
-    // Optional Supabase Free-Tier Cloud Sync
+    // Supabase Free-Tier Cloud Sync (supports both sb_publishable_ and legacy eyJ keys)
+    function getSupabaseBaseUrl() {
+      return (state.settings.supabaseUrl || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/$/, '');
+    }
+
+    function getSupabaseHeaders(extra = {}) {
+      const key = (state.settings.supabaseAnonKey || '').trim();
+      const headers = { 'apikey': key, ...extra };
+      if (key.startsWith('eyJ')) {
+        headers['Authorization'] = `Bearer ${key}`;
+      }
+      return headers;
+    }
+
     function isSupabaseConfigured() {
-      const url = (state.settings.supabaseUrl || '').trim();
+      const url = getSupabaseBaseUrl();
       const key = (state.settings.supabaseAnonKey || '').trim();
       return url.startsWith('https://') && url.includes('.supabase.co') && key.length > 20;
     }
@@ -1063,8 +1085,7 @@ $$;`;
     async function syncPhotoToSupabase(dateKey, entry, statusTag) {
       if (!isSupabaseConfigured()) return;
       try {
-        const baseUrl = state.settings.supabaseUrl.trim().replace(/\/$/, '');
-        const key = state.settings.supabaseAnonKey.trim();
+        const baseUrl = getSupabaseBaseUrl();
         const payload = {
           id: entry.id,
           log_date: dateKey,
@@ -1078,53 +1099,56 @@ $$;`;
         };
         const res = await fetch(`${baseUrl}/rest/v1/perfect_space_logs`, {
           method: 'POST',
-          headers: {
+          headers: getSupabaseHeaders({
             'Content-Type': 'application/json',
-            'apikey': key,
-            'Authorization': `Bearer ${key}`,
             'Prefer': 'resolution=merge-duplicates'
-          },
+          }),
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('Sync failed');
-        updateCloudBadge(true, 'Synced to Supabase');
+        updateCloudBadge(true, 'Synced to Cloud');
       } catch (err) {
         updateCloudBadge(false, 'Sync Error (Saved Locally)');
       }
     }
 
-    async function pruneSupabaseOldLogs(cutoffDateKey) {
-      if (!isSupabaseConfigured()) return;
+    async function deletePhotoFromSupabase(photoId) {
+      if (!isSupabaseConfigured() || !photoId) return;
       try {
-        const baseUrl = state.settings.supabaseUrl.trim().replace(/\/$/, '');
-        const key = state.settings.supabaseAnonKey.trim();
-        await fetch(`${baseUrl}/rest/v1/perfect_space_logs?log_date=lt.${encodeURIComponent(cutoffDateKey)}`, {
+        const baseUrl = getSupabaseBaseUrl();
+        await fetch(`${baseUrl}/rest/v1/perfect_space_logs?id=eq.${encodeURIComponent(photoId)}`, {
           method: 'DELETE',
-          headers: {
-            'apikey': key,
-            'Authorization': `Bearer ${key}`
-          }
+          headers: getSupabaseHeaders()
         });
       } catch (e) {
         // Ignore network errors silently
       }
     }
 
-    async function pullFromSupabase(dateKey) {
+    async function pruneSupabaseOldLogs(cutoffDateKey) {
       if (!isSupabaseConfigured()) return;
       try {
-        const baseUrl = state.settings.supabaseUrl.trim().replace(/\/$/, '');
-        const key = state.settings.supabaseAnonKey.trim();
+        const baseUrl = getSupabaseBaseUrl();
+        await fetch(`${baseUrl}/rest/v1/perfect_space_logs?log_date=lt.${encodeURIComponent(cutoffDateKey)}`, {
+          method: 'DELETE',
+          headers: getSupabaseHeaders()
+        });
+      } catch (e) {
+        // Ignore network errors silently
+      }
+    }
+
+    async function pullFromSupabase(dateKey, showFeedback = false) {
+      if (!isSupabaseConfigured()) return;
+      try {
+        const baseUrl = getSupabaseBaseUrl();
         const res = await fetch(`${baseUrl}/rest/v1/perfect_space_logs?log_date=eq.${encodeURIComponent(dateKey)}`, {
-          headers: {
-            'apikey': key,
-            'Authorization': `Bearer ${key}`
-          }
+          headers: getSupabaseHeaders()
         });
         if (!res.ok) throw new Error('Fetch failed');
         const rows = await res.json();
-        if (!state.logs[dateKey]) state.logs[dateKey] = {};
         const grouped = {};
+        if (!state.logs._folderStatus) state.logs._folderStatus = {};
         rows.forEach(r => {
           const dt = new Date(r.uploaded_at);
           const evalRes = evaluateCleaningWindow(dt, r.property_id);
@@ -1146,14 +1170,14 @@ $$;`;
             state.logs._folderStatus[dateKey][r.folder_id] = r.status_tag;
           }
         });
-        Object.keys(grouped).forEach(slotId => {
-          state.logs[dateKey][slotId] = grouped[slotId];
-        });
+        state.logs[dateKey] = grouped;
         safeSave(STORAGE_KEY_LOGS, state.logs);
-        updateCloudBadge(true, 'Supabase Live');
+        updateCloudBadge(true, 'Cloud Live');
         render();
+        if (showFeedback) showToast(`Synced ${rows.length} live photo(s) from cloud ✓`, '☁️');
       } catch (err) {
         updateCloudBadge(false, 'Offline / Local');
+        if (showFeedback) showToast('Could not reach cloud — check internet', '⚠️');
       }
     }
 
@@ -1351,6 +1375,7 @@ $$;`;
           else delete state.logs[ctx.dateKey][ctx.slotId];
           safeSave(STORAGE_KEY_LOGS, state.logs);
         }
+        deletePhotoFromSupabase(ctx.photoId);
         closeLightbox();
         showToast('Photo removed', '🗑️');
         render();
@@ -2136,6 +2161,10 @@ $$;`;
             </div>
             <div class="flex flex-wrap items-center gap-2 no-print">
               <input id="ownerDatePicker" type="date" value="${dateKey}" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold text-stone-800 bg-stone-50" />
+              <button type="button" data-action="refresh-cloud" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>Refresh Live</span>
+              </button>
               <button type="button" data-action="load-demo" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
                 <span>Load Sample Day</span>
@@ -2359,6 +2388,8 @@ $$;`;
       } else if (action === 'owner-tab') {
         state.ownerTab = btn.dataset.tab;
         render();
+      } else if (action === 'refresh-cloud') {
+        pullFromSupabase(state.selectedDate, true);
       } else if (action === 'load-demo') {
         loadDemoDayData();
       } else if (action === 'export-report') {
@@ -2404,6 +2435,7 @@ $$;`;
       } else {
         state.mode = 'owner';
         render();
+        pullFromSupabase(state.selectedDate);
       }
     });
 
@@ -2419,6 +2451,7 @@ $$;`;
         state.mode = 'owner';
         document.getElementById('pinModal').classList.add('hidden');
         render();
+        pullFromSupabase(state.selectedDate);
       } else {
         document.getElementById('pinError').classList.remove('hidden');
       }
@@ -2449,8 +2482,8 @@ $$;`;
       pullFromSupabase(state.selectedDate);
     }
   </script>
-<script>
-  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }
-</script>
+  <script>
+    if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }
+  </script>
 </body>
 </html>
